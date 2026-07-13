@@ -9,28 +9,31 @@ import (
 
 const MiningReward = 50
 
+const (
+	genesisTimestamp    int64  = 0
+	genesisPreviousHash string = "0x0000000000000000"
+)
+
 type Blockchain struct {
 	Blocks              []block.Block
 	PendingTransactions []ledger.Transaction
-	Balances            map[string]float64
+}
+
+func NewGenesisBlock() block.Block {
+	genesis := block.Block{
+		Index:        0,
+		Timestamp:    genesisTimestamp,
+		Transactions: []ledger.Transaction{},
+		PreviousHash: genesisPreviousHash,
+		Nonce:        0,
+	}
+	genesis.Hash = block.CalculateHash(genesis)
+	return genesis
 }
 
 func NewBlockchain() *Blockchain {
-	genesisBlock := block.Block{
-		Index:        0,
-		Timestamp:    time.Now().Unix(),
-		Transactions: []ledger.Transaction{},
-		PreviousHash: "0x0000000000000000",
-		Nonce:        0,
-	}
-
-	genesisBlock.Hash = block.CalculateHash(genesisBlock)
-
 	return &Blockchain{
-
-		Blocks: []block.Block{genesisBlock},
-
-		Balances: make(map[string]float64),
+		Blocks: []block.Block{NewGenesisBlock()},
 	}
 }
 
@@ -46,40 +49,25 @@ func (bc *Blockchain) AddBlock(transactions []ledger.Transaction) {
 		Nonce:        0,
 	}
 
-	newBlock = block.MineBlock(newBlock)
+	result := block.MineBlock(newBlock)
+	bc.Blocks = append(bc.Blocks, result.Block)
 
-	bc.Blocks = append(bc.Blocks, newBlock)
+	fmt.Printf("Block #%d mined (%d attempts, %.3fs)\n",
+		result.Block.Index, result.Attempts, result.Duration.Seconds())
 
-	// Update balances after block confirmation
-
-	for _, tx := range transactions {
-
-		if tx.Sender != "SYSTEM" {
-
-			bc.Balances[tx.Sender] -= tx.Amount
-
-		}
-
-		bc.Balances[tx.Recipient] += tx.Amount
-
-	}
 }
 
 func (bc *Blockchain) AddTransaction(tx ledger.Transaction) bool {
 
-	// SYSTEM can create coins
-	if tx.Sender != "SYSTEM" {
+	// User cannot create SYSTEM transactions manually
+	if tx.Sender == "SYSTEM" {
+		return false
+	}
 
-		balance, exists := bc.Balances[tx.Sender]
+	balance := bc.GetAvailableBalance(tx.Sender)
 
-		if !exists {
-			return false
-		}
-
-		if balance < tx.Amount {
-			return false
-		}
-
+	if balance < tx.Amount {
+		return false
 	}
 
 	bc.PendingTransactions = append(
@@ -90,34 +78,68 @@ func (bc *Blockchain) AddTransaction(tx ledger.Transaction) bool {
 	return true
 }
 
-func (bc *Blockchain) MineTransactions() {
+func (bc *Blockchain) GetBalance(user string) int {
 
-	if len(bc.PendingTransactions) == 0 {
+	balance := 0
+
+	for _, block := range bc.Blocks {
+
+		for _, tx := range block.Transactions {
+
+			if tx.Sender == user {
+				balance -= tx.Amount
+			}
+
+			if tx.Recipient == user {
+				balance += tx.Amount
+			}
+
+		}
+
+	}
+
+	return balance
+}
+
+func (bc *Blockchain) MineTransactions(miner string) {
+
+	if len(bc.PendingTransactions) == 0 && miner == "" {
 		fmt.Println("No transactions available")
 		return
 	}
 
-	bc.AddBlock(bc.PendingTransactions)
+	txs := append([]ledger.Transaction{}, bc.PendingTransactions...)
 
+	if miner != "" {
+		txs = append(txs, ledger.Transaction{
+			Sender:    "SYSTEM",
+			Recipient: miner,
+			Amount:    MiningReward,
+		})
+	}
+
+	bc.AddBlock(txs)
 	bc.PendingTransactions = []ledger.Transaction{}
 
 	fmt.Println("Transactions mined successfully")
 }
 
-func (bc *Blockchain) GenerateReward(miner string) {
 
-	reward := ledger.Transaction{
 
-		Sender: "SYSTEM",
+func (bc *Blockchain) GetAvailableBalance(user string) int {
 
-		Recipient: miner,
+	balance := bc.GetBalance(user)
 
-		Amount: MiningReward,
+	// subtract pending transactions
+	for _, tx := range bc.PendingTransactions {
+
+		if tx.Sender == user {
+
+			balance -= tx.Amount
+
+		}
+
 	}
 
-	bc.AddBlock(
-		[]ledger.Transaction{reward},
-	)
-
-	fmt.Println("Mining reward generated")
+	return balance
 }

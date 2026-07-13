@@ -1,25 +1,43 @@
 package block
 
+import "time"
+
 const Difficulty = 4
 
-func MineBlock(block Block) Block {
+type MiningResult struct {
+	Block    Block
+	Attempts int
+	Duration time.Duration
+}
+
+func MineBlock(block Block) MiningResult {
+	start := time.Now()
 	block.Nonce = 0
+	attempts := 0
 
 	for {
+		attempts++
 		hash := CalculateHash(block)
 
-		if isValidHash(hash) {
+		if IsValidHash(hash) {
 			block.Hash = hash
-			return block
+			return MiningResult{
+				Block:    block,
+				Attempts: attempts,
+				Duration: time.Since(start),
+			}
 		}
 
 		block.Nonce++
 	}
 }
 
-func isValidHash(hash string) bool {
-	prefix := ""
+func IsValidHash(hash string) bool {
+	if len(hash) < Difficulty {
+		return false
+	}
 
+	prefix := ""
 	for i := 0; i < Difficulty; i++ {
 		prefix += "0"
 	}

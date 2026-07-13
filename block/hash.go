@@ -7,7 +7,7 @@ import (
 )
 
 func CalculateHash(block Block) string {
-	data := fmt.Sprintf("%d%d%v%s%d",
+	data := fmt.Sprintf("%d|%d|%v|%s|%d",
 		block.Index,
 		block.Timestamp,
 		block.Transactions,

@@ -25,11 +25,10 @@ func (cli *CLI) Run() {
 		fmt.Println("===== TOY BLOCKCHAIN MENU =====")
 		fmt.Println("1. Add Transaction")
 		fmt.Println("2. Mine Transactions")
-		fmt.Println("3. Generate Reward")
-		fmt.Println("4. View Blockchain")
-		fmt.Println("5. View Balance")
-		fmt.Println("6. Check Validity")
-		fmt.Println("7. Exit")
+		fmt.Println("3. View Blockchain")
+		fmt.Println("4. View Balance")
+		fmt.Println("5. Check Validity")
+		fmt.Println("6. Exit")
 		fmt.Print("Choose option: ")
 
 		scanner.Scan()
@@ -42,33 +41,18 @@ func (cli *CLI) Run() {
 
 		case "2":
 
-			cli.Chain.MineTransactions()
+			cli.mineTransactions(scanner)
 
 		case "3":
-
-			fmt.Print("Miner name: ")
-
-			scanner.Scan()
-
-			miner := scanner.Text()
-
-			cli.Chain.GenerateReward(miner)
-
-		case "4":
 			cli.printChain()
 
-		case "5":
-
+		case "4":
 			cli.viewBalances()
 
-		case "6":
-			if cli.Chain.IsValid() {
-				fmt.Println("Blockchain is VALID")
-			} else {
-				fmt.Println("Blockchain is INVALID")
-			}
+		case "5":
+			cli.checkValidity()
 
-		case "7":
+		case "6":
 			fmt.Println("Exiting...")
 			return
 
@@ -92,7 +76,7 @@ func (cli *CLI) addTransaction(scanner *bufio.Scanner) {
 	scanner.Scan()
 	amountStr := scanner.Text()
 
-	amount, err := strconv.ParseFloat(strings.TrimSpace(amountStr), 64)
+	amount, err := strconv.Atoi(strings.TrimSpace(amountStr))
 	if err != nil {
 		fmt.Println("Invalid amount")
 		return
@@ -121,6 +105,15 @@ func (cli *CLI) addTransaction(scanner *bufio.Scanner) {
 	fmt.Println("Transaction added to pool")
 }
 
+func (cli *CLI) mineTransactions(scanner *bufio.Scanner) {
+
+	fmt.Print("Miner name (leave blank for no reward): ")
+	scanner.Scan()
+	miner := strings.TrimSpace(scanner.Text())
+
+	cli.Chain.MineTransactions(miner)
+}
+
 func (cli *CLI) printChain() {
 	for _, block := range cli.Chain.Blocks {
 		fmt.Println("\n--------------------")
@@ -135,10 +128,45 @@ func (cli *CLI) viewBalances() {
 
 	fmt.Println("\n===== BALANCES =====")
 
-	for user, balance := range cli.Chain.Balances {
+	users := map[string]bool{}
 
-		fmt.Println(user, ":", balance)
+	for _, block := range cli.Chain.Blocks {
+
+		for _, tx := range block.Transactions {
+
+			users[tx.Sender] = true
+			users[tx.Recipient] = true
+
+		}
 
 	}
 
+	for user := range users {
+
+		if user == "SYSTEM" {
+			continue
+		}
+
+		fmt.Println(
+			user,
+			":",
+			cli.Chain.GetBalance(user),
+		)
+
+	}
+
+}
+func (cli *CLI) checkValidity() {
+	valid, index := cli.Chain.IsValidVerbose()
+
+	if valid {
+		fmt.Println("Blockchain is VALID")
+		return
+	}
+
+	if index >= 0 {
+		fmt.Printf("Blockchain is INVALID (first failing block: index %d)\n", index)
+	} else {
+		fmt.Println("Blockchain is INVALID (balance replay failed: an account was overspent somewhere in the chain)")
+	}
 }
