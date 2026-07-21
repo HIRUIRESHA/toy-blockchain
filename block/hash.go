@@ -7,12 +7,13 @@ import (
 )
 
 func CalculateHash(block Block) string {
-	data := fmt.Sprintf("%d|%d|%v|%s|%d",
+	data := fmt.Sprintf("%d|%d|%s|%s|%d|%d",
 		block.Index,
 		block.Timestamp,
-		block.Transactions,
+		block.MerkleRoot,
 		block.PreviousHash,
 		block.Nonce,
+		block.Difficulty,
 	)
 	hash := sha256.Sum256([]byte(data))
 	return hex.EncodeToString(hash[:])

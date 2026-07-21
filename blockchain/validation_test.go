@@ -8,7 +8,7 @@ import (
 
 func TestTamperDetection(t *testing.T) {
 	bc := NewBlockchain()
-	bc.MineTransactions("Alice") // block 1: Alice gets 50
+	bc.RequestFaucet("Alice") // block 1: Alice gets FaucetAmount starter funds
 	bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 20})
 	bc.MineTransactions("") // block 2: Alice -> Bob 20, no reward
 
@@ -16,7 +16,6 @@ func TestTamperDetection(t *testing.T) {
 		t.Fatal("chain should be valid before tampering")
 	}
 
-	// Tamper with the confirmed transaction directly, bypassing mining.
 	bc.Blocks[2].Transactions[0].Amount = 999
 
 	valid, index := bc.IsValidVerbose()
@@ -28,10 +27,9 @@ func TestTamperDetection(t *testing.T) {
 	}
 }
 
-
 func TestDoubleSpendRejectedFromPendingPool(t *testing.T) {
 	bc := NewBlockchain()
-	bc.MineTransactions("Alice") // Alice: 50
+	bc.RequestFaucet("Alice") // Alice: FaucetAmount (50)
 
 	first := bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 40})
 	if !first {
@@ -47,7 +45,6 @@ func TestDoubleSpendRejectedFromPendingPool(t *testing.T) {
 		t.Errorf("expected available balance 10, got %d", bc.GetAvailableBalance("Alice"))
 	}
 }
-
 
 func TestBalanceReplayCatchesNegativeBalance(t *testing.T) {
 	bc := NewBlockchain()
@@ -71,5 +68,27 @@ func TestGenesisTamperDetected(t *testing.T) {
 	}
 	if index != 0 {
 		t.Errorf("expected failing block index 0 for genesis tampering, got %d", index)
+	}
+}
+
+func TestSignedTransactionTamperDetected(t *testing.T) {
+	bc := NewBlockchain()
+	bc.AddBlock([]ledger.Transaction{{Sender: "SYSTEM", Recipient: "Alice", Amount: 100}})
+
+	pub, priv, _ := generateTestKey(t)
+	_ = pub
+	tx := ledger.SignTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 20}, priv)
+	bc.AddBlock([]ledger.Transaction{tx})
+
+	if valid, _ := bc.IsValidVerbose(); !valid {
+		t.Fatal("chain with a validly signed transaction should be valid")
+	}
+
+	// tamper with the amount after the fact
+	bc.Blocks[2].Transactions[0].Amount = 999999
+
+	valid, _ := bc.IsValidVerbose()
+	if valid {
+		t.Error("tampering with a signed transaction's amount should break its signature and invalidate the chain")
 	}
 }

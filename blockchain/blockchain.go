@@ -24,8 +24,10 @@ func NewGenesisBlock() block.Block {
 		Index:        0,
 		Timestamp:    genesisTimestamp,
 		Transactions: []ledger.Transaction{},
+		MerkleRoot:   block.CalculateMerkleRoot([]ledger.Transaction{}),
 		PreviousHash: genesisPreviousHash,
 		Nonce:        0,
+		Difficulty:   0,
 	}
 	genesis.Hash = block.CalculateHash(genesis)
 	return genesis
@@ -40,27 +42,34 @@ func NewBlockchain() *Blockchain {
 func (bc *Blockchain) AddBlock(transactions []ledger.Transaction) {
 
 	lastBlock := bc.Blocks[len(bc.Blocks)-1]
+	difficulty := nextDifficulty(bc.Blocks)
 
 	newBlock := block.Block{
 		Index:        lastBlock.Index + 1,
 		Timestamp:    time.Now().Unix(),
 		Transactions: transactions,
+		MerkleRoot:   block.CalculateMerkleRoot(transactions),
 		PreviousHash: lastBlock.Hash,
 		Nonce:        0,
 	}
 
-	result := block.MineBlock(newBlock)
+	result := block.MineBlockWithDifficulty(newBlock, difficulty)
 	bc.Blocks = append(bc.Blocks, result.Block)
 
-	fmt.Printf("Block #%d mined (%d attempts, %.3fs)\n",
-		result.Block.Index, result.Attempts, result.Duration.Seconds())
+	fmt.Printf("Block #%d mined (difficulty %d, %d attempts, %.3fs)\n",
+		result.Block.Index, difficulty, result.Attempts, result.Duration.Seconds())
 
 }
 
 func (bc *Blockchain) AddTransaction(tx ledger.Transaction) bool {
 
-	// User cannot create SYSTEM transactions manually
 	if tx.Sender == "SYSTEM" {
+		return false
+	}
+
+	// If the transaction carries a signature, it must be valid. Unsigned
+	// transactions are still allowed (see ledger.VerifySignature).
+	if !ledger.VerifySignature(tx) {
 		return false
 	}
 
@@ -103,7 +112,7 @@ func (bc *Blockchain) GetBalance(user string) int {
 
 func (bc *Blockchain) MineTransactions(miner string) {
 
-	if len(bc.PendingTransactions) == 0 && miner == "" {
+	if len(bc.PendingTransactions) == 0 {
 		fmt.Println("No transactions available")
 		return
 	}
@@ -124,7 +133,43 @@ func (bc *Blockchain) MineTransactions(miner string) {
 	fmt.Println("Transactions mined successfully")
 }
 
+const FaucetAmount = 50
 
+func (bc *Blockchain) RequestFaucet(account string) bool {
+
+	if account == "" || account == "SYSTEM" {
+		return false
+	}
+
+	if bc.hasAppearedOnChain(account) {
+		return false
+	}
+
+	bc.AddBlock([]ledger.Transaction{
+		{Sender: "SYSTEM", Recipient: account, Amount: FaucetAmount},
+	})
+
+	return true
+}
+
+func (bc *Blockchain) hasAppearedOnChain(account string) bool {
+
+	for _, blk := range bc.Blocks {
+		for _, tx := range blk.Transactions {
+			if tx.Sender == account || tx.Recipient == account {
+				return true
+			}
+		}
+	}
+
+	for _, tx := range bc.PendingTransactions {
+		if tx.Sender == account || tx.Recipient == account {
+			return true
+		}
+	}
+
+	return false
+}
 
 func (bc *Blockchain) GetAvailableBalance(user string) int {
 

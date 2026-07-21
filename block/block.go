@@ -8,7 +8,9 @@ type Block struct {
 	Index        int
 	Timestamp    int64
 	Transactions []ledger.Transaction
+	MerkleRoot   string
 	PreviousHash string
-	Hash         string // generate using SHA256
+	Hash         string // generated using SHA256
 	Nonce        int
+	Difficulty   int
 }

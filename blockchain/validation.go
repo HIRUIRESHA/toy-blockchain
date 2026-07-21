@@ -1,6 +1,9 @@
 package blockchain
 
-import "toy-blockchain/block"
+import (
+	"toy-blockchain/block"
+	"toy-blockchain/ledger"
+)
 
 func (bc *Blockchain) IsValid() bool {
 	valid, _ := bc.IsValidVerbose()
@@ -29,29 +32,45 @@ func (bc *Blockchain) IsValidVerbose() (bool, int) {
 		current := bc.Blocks[i]
 		previous := bc.Blocks[i-1]
 
-		// 2. Hash correctness.
+		// 2. Merkle root must match the block's actual transactions -- this
+		if current.MerkleRoot != block.CalculateMerkleRoot(current.Transactions) {
+			return false, i
+		}
+
+		// 3. Hash correctness.
 		if current.Hash != block.CalculateHash(current) {
 			return false, i
 		}
 
-		// 3. Previous hash link.
+		// 4. Previous hash link.
 		if current.PreviousHash != previous.Hash {
 			return false, i
 		}
 
-		// 4. Proof of work: reuses the exact same rule the miner used,
-		// so validation and mining can never silently disagree.
-		if !block.IsValidHash(current.Hash) {
+		// 5. Difficulty must match what the retargeting rule expects at this
+		if current.Difficulty != nextDifficulty(bc.Blocks[:i]) {
 			return false, i
 		}
 
-		// 5. Timestamp ordering: chain must move forward in time.
+		// 6. Proof of work: reuses the exact same rule the miner used,
+		if !block.IsValidHashAtDifficulty(current.Hash, current.Difficulty) {
+			return false, i
+		}
+
+		// 7. Timestamp ordering: chain must move forward in time.
 		if current.Timestamp < previous.Timestamp {
 			return false, i
 		}
+
+		// 8. Any transaction that carries a signature must have a valid one.
+		for _, tx := range current.Transactions {
+			if !ledger.VerifySignature(tx) {
+				return false, i
+			}
+		}
 	}
 
-	// 6. Balance replay across the whole chain.
+	// 9. Balance replay across the whole chain.
 	if !bc.replayBalancesValid() {
 		return false, -1
 	}

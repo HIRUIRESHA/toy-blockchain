@@ -1,0 +1,94 @@
+{
+  "Blocks": [
+    {
+      "Index": 0,
+      "Timestamp": 0,
+      "Transactions": [],
+      "MerkleRoot": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "PreviousHash": "0x0000000000000000",
+      "Hash": "ac956e1ab4f766bcdd280265a6091654de666e072f47fc3b9728902f074d33bb",
+      "Nonce": 0,
+      "Difficulty": 0
+    },
+    {
+      "Index": 1,
+      "Timestamp": 1784109649,
+      "Transactions": [
+        {
+          "Sender": "SYSTEM",
+          "Recipient": "Alice",
+          "Amount": 50,
+          "PublicKey": "",
+          "Signature": ""
+        }
+      ],
+      "MerkleRoot": "9049d1fc54cb16fda8880282cbd67f231711b885d65e72a3e444e89e6c018446",
+      "PreviousHash": "ac956e1ab4f766bcdd280265a6091654de666e072f47fc3b9728902f074d33bb",
+      "Hash": "000026ec5148941e0740adafb56cf50e8f6163b079ad620f57d6cd9512a693d3",
+      "Nonce": 64679,
+      "Difficulty": 4
+    },
+    {
+      "Index": 2,
+      "Timestamp": 1784109706,
+      "Transactions": [
+        {
+          "Sender": "Alice",
+          "Recipient": "Bob",
+          "Amount": 10,
+          "PublicKey": "97d47b8533e0005f7874eaa327af11fffe3e35b7adfef76be87058bb5ab2cab8",
+          "Signature": "ba1995477023ae1f46306e061d11ce0063bff76761e1498d7615b54816b7d6f94eb249fdf9e458fa956b56f5e3751922f7d68d9cc9f6d651358b44856e4f430c"
+        }
+      ],
+      "MerkleRoot": "0012c878552c631e549599f139ca971f5555a2e0712f61100eac2e740c99cd46",
+      "PreviousHash": "000026ec5148941e0740adafb56cf50e8f6163b079ad620f57d6cd9512a693d3",
+      "Hash": "0000d41469f22cd8ce5fd9d897a7324c31ade55882525cf1827ff73fd1d1138f",
+      "Nonce": 38920,
+      "Difficulty": 4
+    },
+    {
+      "Index": 3,
+      "Timestamp": 1784109743,
+      "Transactions": [
+        {
+          "Sender": "Alice",
+          "Recipient": "Bob",
+          "Amount": 5,
+          "PublicKey": "97d47b8533e0005f7874eaa327af11fffe3e35b7adfef76be87058bb5ab2cab8",
+          "Signature": "7482c3503d7ef278a1d935969a540b4bb90c3671db64658050609ef85fdaded50448264e015d381c64fe8fdc622b39e96d66bc996d4dcb995e5d591a8f0a7109"
+        }
+      ],
+      "MerkleRoot": "9f1beff22ce2cb8b5d446679e014cc88be988767570af8784a3cce37982e1bfc",
+      "PreviousHash": "0000d41469f22cd8ce5fd9d897a7324c31ade55882525cf1827ff73fd1d1138f",
+      "Hash": "0000d648cc8623f30fe4bf42055a2cb1629215598ac2154cf027220f682797b4",
+      "Nonce": 75425,
+      "Difficulty": 4
+    },
+    {
+      "Index": 4,
+      "Timestamp": 1784109815,
+      "Transactions": [
+        {
+          "Sender": "Alice",
+          "Recipient": "Charlie",
+          "Amount": 5,
+          "PublicKey": "97d47b8533e0005f7874eaa327af11fffe3e35b7adfef76be87058bb5ab2cab8",
+          "Signature": "c73c5b5b9f2e6e5816356c645c0244a40e281e9256138878da3b258d381ba7afbbeb1a282541a3247616a2129c4f603873fdbf12a37e0298ff44b7c5d9b87e01"
+        },
+        {
+          "Sender": "Alice",
+          "Recipient": "Bob",
+          "Amount": 5,
+          "PublicKey": "97d47b8533e0005f7874eaa327af11fffe3e35b7adfef76be87058bb5ab2cab8",
+          "Signature": "7482c3503d7ef278a1d935969a540b4bb90c3671db64658050609ef85fdaded50448264e015d381c64fe8fdc622b39e96d66bc996d4dcb995e5d591a8f0a7109"
+        }
+      ],
+      "MerkleRoot": "f13e4f0776f59fdfaf828ec979b6a8ba2b43dfd2670858c8f291b3da934b0420",
+      "PreviousHash": "0000d648cc8623f30fe4bf42055a2cb1629215598ac2154cf027220f682797b4",
+      "Hash": "000040fde9b1b7e4601611b73f5a26920a42e908ad58c533a394be36313dd414",
+      "Nonce": 252582,
+      "Difficulty": 4
+    }
+  ],
+  "PendingTransactions": []
+}
