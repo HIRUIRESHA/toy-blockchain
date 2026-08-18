@@ -110,27 +110,44 @@ func (bc *Blockchain) GetBalance(user string) int {
 	return balance
 }
 
-func (bc *Blockchain) MineTransactions(miner string) {
+func (bc *Blockchain) MineTransactions(
+	miner string,
+) (block.Block, bool) {
 
 	if len(bc.PendingTransactions) == 0 {
 		fmt.Println("No transactions available")
-		return
+		return block.Block{}, false
 	}
 
-	txs := append([]ledger.Transaction{}, bc.PendingTransactions...)
+	txs := append(
+		[]ledger.Transaction{},
+		bc.PendingTransactions...,
+	)
 
 	if miner != "" {
-		txs = append(txs, ledger.Transaction{
-			Sender:    "SYSTEM",
-			Recipient: miner,
-			Amount:    MiningReward,
-		})
+		txs = append(
+			txs,
+			ledger.Transaction{
+				Sender:    "SYSTEM",
+				Recipient: miner,
+				Amount:    MiningReward,
+			},
+		)
 	}
 
 	bc.AddBlock(txs)
-	bc.PendingTransactions = []ledger.Transaction{}
 
-	fmt.Println("Transactions mined successfully")
+	mined :=
+		bc.Blocks[len(bc.Blocks)-1]
+
+	bc.PendingTransactions =
+		[]ledger.Transaction{}
+
+	fmt.Println(
+		"Transactions mined successfully",
+	)
+
+	return mined, true
 }
 
 const FaucetAmount = 50

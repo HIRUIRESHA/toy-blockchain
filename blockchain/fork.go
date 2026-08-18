@@ -1,37 +1,95 @@
 package blockchain
 
-import "fmt"
+import (
+	"fmt"
 
-func (bc *Blockchain) ResolveFork(candidate *Blockchain) (bool, string) {
+	"toy-blockchain/ledger"
+)
+
+func (bc *Blockchain) ResolveFork(
+	candidate *Blockchain,
+) (bool, string) {
 	if candidate == nil {
 		return false, "candidate chain is nil"
 	}
 
 	if len(candidate.Blocks) <= len(bc.Blocks) {
+		return false, "candidate chain is not longer"
+	}
+
+	valid, index := candidate.IsValidVerbose()
+	if !valid {
 		return false, fmt.Sprintf(
-			"candidate chain (%d blocks) is not longer than current chain (%d blocks)",
-			len(candidate.Blocks),
-			len(bc.Blocks),
+			"candidate chain is invalid at block %d",
+			index,
 		)
 	}
 
-	valid, idx := candidate.IsValidVerbose()
+	commonIndex := commonAncestorIndex(
+		bc,
+		candidate,
+	)
 
-	if !valid {
-		if idx >= 0 {
-			return false, fmt.Sprintf(
-				"candidate chain is invalid at block %d",
-				idx,
-			)
-		}
-
-		return false, "candidate chain is invalid: balance replay failed"
+	if commonIndex < 0 {
+		return false, "candidate chain has no common genesis"
 	}
 
-	bc.Blocks = candidate.Blocks
+	orphaned :=
+		collectOrphanedTransactions(
+			bc,
+			commonIndex,
+		)
+
+	oldPending := append(
+		[]ledger.Transaction{},
+		bc.PendingTransactions...,
+	)
+
+	newChain := candidate.Clone()
+	newChain.PendingTransactions =
+		[]ledger.Transaction{}
+
+	confirmedIDs :=
+		transactionIDsInChain(newChain)
+
+	bc.Blocks = newChain.Blocks
+	bc.PendingTransactions =
+		[]ledger.Transaction{}
+
+	reconsider := append(
+		oldPending,
+		orphaned...,
+	)
+
+	seen := make(map[string]struct{})
+
+	for _, tx := range reconsider {
+		if tx.Sender == "SYSTEM" {
+			continue
+		}
+
+		id := ledger.TransactionID(tx)
+
+		if _, confirmed :=
+			confirmedIDs[id]; confirmed {
+			continue
+		}
+
+		if _, duplicate :=
+			seen[id]; duplicate {
+			continue
+		}
+
+		seen[id] = struct{}{}
+
+		if bc.AddTransaction(tx) {
+			continue
+		}
+	}
 
 	return true, fmt.Sprintf(
-		"replaced current chain with longer valid candidate (%d blocks)",
-		len(candidate.Blocks),
+		"reorganized to longer valid chain (%d blocks), reconsidered %d transactions",
+		len(bc.Blocks),
+		len(reconsider),
 	)
 }

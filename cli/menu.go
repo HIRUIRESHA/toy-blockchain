@@ -165,12 +165,16 @@ func (cli *CLI) addTransaction(scanner *bufio.Scanner) {
 }
 
 func (cli *CLI) mineTransactions(scanner *bufio.Scanner) {
-
 	fmt.Print("Miner name (leave blank for no reward): ")
+
 	scanner.Scan()
 	miner := strings.TrimSpace(scanner.Text())
 
-	cli.Chain.MineTransactions(miner)
+	_, mined := cli.Chain.MineTransactions(miner)
+
+	if !mined {
+		fmt.Println("No block was mined")
+	}
 }
 
 func (cli *CLI) requestFaucet(scanner *bufio.Scanner) {

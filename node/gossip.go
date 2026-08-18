@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"toy-blockchain/block"
 	"toy-blockchain/ledger"
 )
 
@@ -155,4 +156,115 @@ func (n *Node) acceptTransaction(tx ledger.Transaction) (bool, bool) {
 	n.seenTransactions[txID] = struct{}{}
 
 	return true, false
+}
+
+func (n *Node) acceptBlock(
+	incoming block.Block,
+) (bool, bool, string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if _, exists := n.seenBlocks[incoming.Hash]; exists {
+		return false, true, "duplicate block"
+	}
+
+	accepted, msg :=
+		n.Chain.AppendValidatedBlock(incoming)
+
+	if !accepted {
+		return false, false, msg
+	}
+
+	n.seenBlocks[incoming.Hash] = struct{}{}
+
+	return true, false, msg
+}
+
+func (n *Node) broadcastBlock(blk block.Block) {
+	peers := n.getPeers()
+
+	body, err := json.Marshal(blk)
+	if err != nil {
+		log.Printf(
+			"[%s] could not encode block for gossip: %v",
+			n.Addr,
+			err,
+		)
+		return
+	}
+
+	client := &http.Client{
+		Timeout: 3 * time.Second,
+	}
+
+	for _, peer := range peers {
+		url := peer + "/blocks"
+
+		req, err := http.NewRequest(
+			http.MethodPost,
+			url,
+			bytes.NewReader(body),
+		)
+		if err != nil {
+			log.Printf(
+				"[%s] could not create block gossip request for %s: %v",
+				n.Addr,
+				peer,
+				err,
+			)
+			continue
+		}
+
+		req.Header.Set(
+			"Content-Type",
+			"application/json",
+		)
+
+		resp, err := client.Do(req)
+		if err != nil {
+			log.Printf(
+				"[%s] block #%d gossip to %s failed: %v",
+				n.Addr,
+				blk.Index,
+				peer,
+				err,
+			)
+			continue
+		}
+
+		resp.Body.Close()
+
+		log.Printf(
+			"[%s] gossiped block #%d %s to %s (status %d)",
+			n.Addr,
+			blk.Index,
+			blk.Hash,
+			peer,
+			resp.StatusCode,
+		)
+	}
+}
+
+func (n *Node) minePending(
+	miner string,
+) (block.Block, bool) {
+	n.mu.Lock()
+
+	minedBlock, mined :=
+		n.Chain.MineTransactions(miner)
+
+	if mined {
+		n.seenBlocks[minedBlock.Hash] =
+			struct{}{}
+	}
+
+	n.mu.Unlock()
+
+	if !mined {
+		return block.Block{}, false
+	}
+
+	go n.broadcastBlock(minedBlock)
+
+	return minedBlock, true
 }

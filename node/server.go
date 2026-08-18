@@ -10,7 +10,7 @@ import (
 	"toy-blockchain/ledger"
 )
 
-func (n *Node) Start() error {
+func (n *Node) Handler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/chain", n.handleChain)
@@ -19,9 +19,15 @@ func (n *Node) Start() error {
 	mux.HandleFunc("/pending", n.handlePending)
 	mux.HandleFunc("/peers", n.handlePeers)
 	mux.HandleFunc("/transactions", n.handleTransaction)
+	mux.HandleFunc("/blocks", n.handleBlock)
+	mux.HandleFunc("/mine", n.handleMine)
 	mux.HandleFunc("/sync", n.handleSync)
 
-	return http.ListenAndServe(n.Addr, mux)
+	return mux
+}
+
+func (n *Node) Start() error {
+	return http.ListenAndServe(n.Addr, n.Handler())
 }
 
 func (n *Node) handleChain(w http.ResponseWriter, r *http.Request) {
@@ -293,4 +299,149 @@ func (n *Node) handlePeers(w http.ResponseWriter, r *http.Request) {
 		"count": len(peers),
 		"peers": peers,
 	})
+}
+
+func (n *Node) handleBlock(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(
+			w,
+			"method not allowed",
+			http.StatusMethodNotAllowed,
+		)
+		return
+	}
+
+	var incoming block.Block
+
+	if err := json.NewDecoder(r.Body).Decode(&incoming); err != nil {
+		http.Error(
+			w,
+			"invalid block JSON",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	if incoming.Hash == "" {
+		http.Error(
+			w,
+			"block hash is required",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	if !n.rememberBlock(incoming.Hash) {
+		w.Header().Set(
+			"Content-Type",
+			"application/json",
+		)
+
+		json.NewEncoder(w).Encode(
+			map[string]interface{}{
+				"message": "duplicate block ignored",
+				"hash":    incoming.Hash,
+			},
+		)
+
+		return
+	}
+
+	n.mu.Lock()
+
+	accepted, msg :=
+		n.Chain.AppendValidatedBlock(incoming)
+
+	n.mu.Unlock()
+
+	if !accepted {
+		http.Error(
+			w,
+			msg,
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	log.Printf(
+		"[%s] accepted block #%d %s",
+		n.Addr,
+		incoming.Index,
+		incoming.Hash,
+	)
+
+	go n.broadcastBlock(incoming)
+
+	w.Header().Set(
+		"Content-Type",
+		"application/json",
+	)
+
+	w.WriteHeader(http.StatusAccepted)
+
+	json.NewEncoder(w).Encode(
+		map[string]interface{}{
+			"message": "block accepted",
+			"index":   incoming.Index,
+			"hash":    incoming.Hash,
+		},
+	)
+}
+
+func (n *Node) handleMine(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	if r.Method != http.MethodPost {
+		http.Error(
+			w,
+			"method not allowed",
+			http.StatusMethodNotAllowed,
+		)
+		return
+	}
+
+	var request struct {
+		Miner string `json:"miner"`
+	}
+
+	if r.Body != nil {
+		_ = json.NewDecoder(
+			r.Body,
+		).Decode(&request)
+	}
+
+	blk, mined := n.minePending(
+		request.Miner,
+	)
+
+	if !mined {
+		http.Error(
+			w,
+			"no pending transactions to mine",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	log.Printf(
+		"[%s] mined block #%d %s",
+		n.Addr,
+		blk.Index,
+		blk.Hash,
+	)
+
+	w.Header().Set(
+		"Content-Type",
+		"application/json",
+	)
+
+	w.WriteHeader(http.StatusCreated)
+
+	json.NewEncoder(w).Encode(
+		map[string]interface{}{
+			"message": "block mined",
+			"block":   blk,
+		},
+	)
 }

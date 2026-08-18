@@ -37,8 +37,7 @@ func TestTamperDetection(t *testing.T) {
 	}
 
 	// Mine the transaction.
-	bc.MineTransactions("")
-
+_, _ = bc.MineTransactions("")
 	if len(bc.Blocks) != 3 {
 		t.Fatalf("expected 3 blocks, got %d", len(bc.Blocks))
 	}
