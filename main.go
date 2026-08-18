@@ -3,11 +3,13 @@ package main
 import (
 	"flag"
 	"fmt"
+	"strings"
 
 	"toy-blockchain/block"
 	"toy-blockchain/blockchain"
 	"toy-blockchain/cli"
 	"toy-blockchain/keys"
+	"toy-blockchain/node"
 	"toy-blockchain/storage"
 )
 
@@ -15,6 +17,8 @@ func main() {
 	difficulty := flag.Int("difficulty", block.Difficulty, "starting number of leading zero hex digits required in a block hash")
 	chainFile := flag.String("chain", "blockchain.json", "path to the JSON file used to persist the blockchain between runs")
 	keysFile := flag.String("keys", "keys.json", "path to the JSON file used to persist signing keypairs between runs")
+	addr := flag.String("addr", "127.0.0.1:9000", "address for the blockchain node HTTP server")
+	peers := flag.String("peers", "", "comma-separated list of peer node URLs")
 	flag.Parse()
 
 	if *difficulty < 1 {
@@ -49,6 +53,27 @@ func main() {
 		fmt.Println("Starting with an empty keystore instead.")
 		keyStore = keys.NewEmpty(*keysFile)
 	}
+
+	var peerList []string
+
+	if strings.TrimSpace(*peers) != "" {
+		peerList = strings.Split(*peers, ",")
+	}
+
+	n := node.New(
+		*addr,
+		peerList,
+		chain,
+		keyStore,
+	)
+
+	go func() {
+		fmt.Println("Node listening on", n.Addr)
+
+		if err := n.Start(); err != nil {
+			fmt.Println("Node server error:", err)
+		}
+	}()
 
 	c := cli.CLI{
 		Chain:     chain,

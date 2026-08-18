@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"strconv"
@@ -97,53 +98,70 @@ func (cli *CLI) autosave() {
 }
 
 func (cli *CLI) addTransaction(scanner *bufio.Scanner) {
-
-	fmt.Print("Sender: ")
+	fmt.Print("Sender username: ")
 	scanner.Scan()
-	sender := scanner.Text()
+	senderUser := strings.TrimSpace(scanner.Text())
 
-	fmt.Print("Recipient: ")
+	fmt.Print("Recipient address: ")
 	scanner.Scan()
-	recipient := scanner.Text()
+	recipient := strings.TrimSpace(scanner.Text())
+
+	if !ledger.IsValidAddress(recipient) {
+		fmt.Println("Invalid recipient address")
+		return
+	}
 
 	fmt.Print("Amount: ")
 	scanner.Scan()
 	amountStr := scanner.Text()
 
 	amount, err := strconv.Atoi(strings.TrimSpace(amountStr))
-	if err != nil {
+	if err != nil || amount <= 0 {
 		fmt.Println("Invalid amount")
 		return
 	}
 
+	// Find sender's private key using the username.
+	priv, ok := cli.Keys.PrivateKey(senderUser)
+	if !ok {
+		fmt.Println("No keypair found for", senderUser)
+		fmt.Println("Generate a keypair first using option 7")
+		return
+	}
+
+	// Get the sender's public key.
+	pub, ok := cli.Keys.PublicKey(senderUser)
+	if !ok {
+		fmt.Println("Could not retrieve public key for", senderUser)
+		return
+	}
+
+	// Convert the public key into the blockchain address.
+	senderAddress := ledger.AddressFromPublicKey(pub)
+
 	tx := ledger.Transaction{
-		Sender:    sender,
+		Sender:    senderAddress,
 		Recipient: recipient,
 		Amount:    amount,
 	}
+
+	// Sign the complete transaction.
+	tx = ledger.SignTransaction(tx, priv)
 
 	if !ledger.ValidateTransaction(tx) {
 		fmt.Println("Invalid transaction")
 		return
 	}
 
-	if priv, ok := cli.Keys.PrivateKey(sender); ok {
-		tx = ledger.SignTransaction(tx, priv)
-		fmt.Println("(signed with", sender+"'s key)")
-	} else {
-		fmt.Println("(no keypair found for", sender+" - sending unsigned; use option 7 to generate one)")
-	}
-
 	success := cli.Chain.AddTransaction(tx)
 
 	if !success {
-
-		fmt.Println("Transaction rejected: insufficient balance")
-
+		fmt.Println("Transaction rejected: insufficient balance or invalid signature")
 		return
 	}
 
 	fmt.Println("Transaction added to pool")
+	fmt.Println("Sender address:", tx.Sender)
 }
 
 func (cli *CLI) mineTransactions(scanner *bufio.Scanner) {
@@ -156,9 +174,30 @@ func (cli *CLI) mineTransactions(scanner *bufio.Scanner) {
 }
 
 func (cli *CLI) requestFaucet(scanner *bufio.Scanner) {
-	fmt.Print("Account name: ")
+	fmt.Print("Account address: ")
 	scanner.Scan()
 	account := strings.TrimSpace(scanner.Text())
+
+	if account == "" {
+		fmt.Println("Account address cannot be empty")
+		return
+	}
+
+	// Blockchain addresses must be exactly 32 bytes = 64 hex characters.
+	if len(account) != 64 {
+		fmt.Println("Invalid address: address must be exactly 64 hexadecimal characters")
+		return
+	}
+
+	if _, err := hex.DecodeString(account); err != nil {
+		fmt.Println("Invalid address: address must contain only hexadecimal characters")
+		return
+	}
+
+	if account == "SYSTEM" {
+		fmt.Println("Invalid address: SYSTEM cannot receive starter funds")
+		return
+	}
 
 	if cli.Chain.RequestFaucet(account) {
 		fmt.Println("Starter funds granted to", account)
@@ -235,7 +274,17 @@ func (cli *CLI) generateKeypair(scanner *bufio.Scanner) {
 		return
 	}
 
-	fmt.Println("Keypair generated and saved for", user+". Transactions from this user will now be signed automatically.")
+	pub, ok := cli.Keys.PublicKey(user)
+	if !ok {
+		fmt.Println("Keypair generated, but could not retrieve public key")
+		return
+	}
+
+	address := ledger.AddressFromPublicKey(pub)
+
+	fmt.Println("Keypair generated and saved for", user)
+	fmt.Println("Address:", address)
+	fmt.Println("Use this address when specifying the recipient.")
 }
 
 func (cli *CLI) importCompetingChain(scanner *bufio.Scanner) {

@@ -1,6 +1,8 @@
 package blockchain
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"testing"
 
 	"toy-blockchain/ledger"
@@ -26,18 +28,27 @@ func TestGenesisIsDeterministic(t *testing.T) {
 }
 
 func TestAddBlock(t *testing.T) {
-
 	bc := NewBlockchain()
 
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceAddress := ledger.AddressFromPublicKey(pub)
+
 	bc.AddBlock([]ledger.Transaction{
-		{Sender: "SYSTEM", Recipient: "Alice", Amount: 100},
+		{
+			Sender:    "SYSTEM",
+			Recipient: aliceAddress,
+			Amount:    100,
+		},
 	})
 
-	tx := ledger.Transaction{
-		Sender:    "Alice",
+	tx := ledger.SignTransaction(ledger.Transaction{
 		Recipient: "Bob",
 		Amount:    100,
-	}
+	}, priv)
 
 	bc.AddBlock([]ledger.Transaction{tx})
 
@@ -53,13 +64,32 @@ func TestAddBlock(t *testing.T) {
 func TestMineTransactionsPaysReward(t *testing.T) {
 	bc := NewBlockchain()
 
-	bc.RequestFaucet("Alice")
-	bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 10})
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceAddress := ledger.AddressFromPublicKey(pub)
+
+	bc.RequestFaucet(aliceAddress)
+
+	tx := ledger.SignTransaction(ledger.Transaction{
+		Recipient: "Bob",
+		Amount:    10,
+	}, priv)
+
+	if !bc.AddTransaction(tx) {
+		t.Fatal("signed transaction should be accepted")
+	}
 
 	bc.MineTransactions("Miner1")
 
 	if bc.GetBalance("Miner1") != MiningReward {
-		t.Errorf("expected miner reward of %d, got %d", MiningReward, bc.GetBalance("Miner1"))
+		t.Errorf(
+			"expected miner reward of %d, got %d",
+			MiningReward,
+			bc.GetBalance("Miner1"),
+		)
 	}
 
 	if len(bc.PendingTransactions) != 0 {
@@ -87,18 +117,29 @@ func TestMiningRewardRequiresPendingTransactions(t *testing.T) {
 func TestFaucetGrantedOnce(t *testing.T) {
 	bc := NewBlockchain()
 
-	first := bc.RequestFaucet("Alice")
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aliceAddress := ledger.AddressFromPublicKey(pub)
+
+	first := bc.RequestFaucet(aliceAddress)
 	if !first {
 		t.Fatal("first faucet request for a brand-new account should succeed")
 	}
 
-	second := bc.RequestFaucet("Alice")
+	second := bc.RequestFaucet(aliceAddress)
 	if second {
 		t.Error("a second faucet request for the same account should be rejected")
 	}
 
-	if bc.GetBalance("Alice") != FaucetAmount {
-		t.Errorf("expected balance %d after one faucet grant, got %d", FaucetAmount, bc.GetBalance("Alice"))
+	if bc.GetBalance(aliceAddress) != FaucetAmount {
+		t.Errorf(
+			"expected balance %d after one faucet grant, got %d",
+			FaucetAmount,
+			bc.GetBalance(aliceAddress),
+		)
 	}
 }
 

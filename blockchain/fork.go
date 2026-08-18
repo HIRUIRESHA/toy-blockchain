@@ -9,20 +9,29 @@ func (bc *Blockchain) ResolveFork(candidate *Blockchain) (bool, string) {
 
 	if len(candidate.Blocks) <= len(bc.Blocks) {
 		return false, fmt.Sprintf(
-			"candidate chain (%d blocks) is not longer than the current chain (%d blocks)",
-			len(candidate.Blocks), len(bc.Blocks),
+			"candidate chain (%d blocks) is not longer than current chain (%d blocks)",
+			len(candidate.Blocks),
+			len(bc.Blocks),
 		)
 	}
 
-	if valid, idx := candidate.IsValidVerbose(); !valid {
+	valid, idx := candidate.IsValidVerbose()
+
+	if !valid {
 		if idx >= 0 {
-			return false, fmt.Sprintf("candidate chain is invalid (first failing block: index %d)", idx)
+			return false, fmt.Sprintf(
+				"candidate chain is invalid at block %d",
+				idx,
+			)
 		}
-		return false, "candidate chain is invalid (balance replay failed)"
+
+		return false, "candidate chain is invalid: balance replay failed"
 	}
 
 	bc.Blocks = candidate.Blocks
-	bc.PendingTransactions = candidate.PendingTransactions
 
-	return true, fmt.Sprintf("replaced current chain with longer valid candidate (%d blocks)", len(candidate.Blocks))
+	return true, fmt.Sprintf(
+		"replaced current chain with longer valid candidate (%d blocks)",
+		len(candidate.Blocks),
+	)
 }

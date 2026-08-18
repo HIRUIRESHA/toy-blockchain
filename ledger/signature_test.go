@@ -7,10 +7,33 @@ import (
 	"testing"
 )
 
-func TestUnsignedTransactionIsAccepted(t *testing.T) {
-	tx := Transaction{Sender: "Alice", Recipient: "Bob", Amount: 10}
-	if !VerifySignature(tx) {
-		t.Error("an unsigned transaction should still be accepted (backward compatible)")
+func TestAddressDerivedFromPublicKey(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	addr1 := AddressFromPublicKey(pub)
+	addr2 := AddressFromPublicKey(pub)
+
+	if addr1 != addr2 {
+		t.Fatal("same public key produced different addresses")
+	}
+
+	if addr1 == "" {
+		t.Fatal("address is empty")
+	}
+}
+
+func TestUnsignedTransactionRejected(t *testing.T) {
+	tx := Transaction{
+		Sender:    "Alice",
+		Recipient: "Bob",
+		Amount:    10,
+	}
+
+	if VerifySignature(tx) {
+		t.Fatal("unsigned transaction was accepted")
 	}
 }
 

@@ -1,6 +1,8 @@
 package blockchain
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"testing"
 
 	"toy-blockchain/ledger"
@@ -8,20 +10,52 @@ import (
 
 func TestTamperDetection(t *testing.T) {
 	bc := NewBlockchain()
-	bc.RequestFaucet("Alice") // block 1: Alice gets FaucetAmount starter funds
-	bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 20})
-	bc.MineTransactions("") // block 2: Alice -> Bob 20, no reward
+
+	// Generate Alice's key.
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create Alice's blockchain address from her public key.
+	pub := priv.Public().(ed25519.PublicKey)
+	alice := ledger.AddressFromPublicKey(pub)
+
+	// Give Alice starter funds.
+	if !bc.RequestFaucet(alice) {
+		t.Fatal("faucet request should succeed")
+	}
+
+	// Create a signed transaction.
+	tx := ledger.SignTransaction(ledger.Transaction{
+		Recipient: "Bob",
+		Amount:    20,
+	}, priv)
+
+	if !bc.AddTransaction(tx) {
+		t.Fatal("signed transaction should be accepted")
+	}
+
+	// Mine the transaction.
+	bc.MineTransactions("")
+
+	if len(bc.Blocks) != 3 {
+		t.Fatalf("expected 3 blocks, got %d", len(bc.Blocks))
+	}
 
 	if valid, _ := bc.IsValidVerbose(); !valid {
 		t.Fatal("chain should be valid before tampering")
 	}
 
+	// Tamper with the signed transaction.
 	bc.Blocks[2].Transactions[0].Amount = 999
 
 	valid, index := bc.IsValidVerbose()
+
 	if valid {
 		t.Error("tampered chain should be invalid")
 	}
+
 	if index != 2 {
 		t.Errorf("expected failing block index 2, got %d", index)
 	}
@@ -29,20 +63,44 @@ func TestTamperDetection(t *testing.T) {
 
 func TestDoubleSpendRejectedFromPendingPool(t *testing.T) {
 	bc := NewBlockchain()
-	bc.RequestFaucet("Alice") // Alice: FaucetAmount (50)
 
-	first := bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 40})
-	if !first {
+	// Generate Alice's key.
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pub := priv.Public().(ed25519.PublicKey)
+	alice := ledger.AddressFromPublicKey(pub)
+
+	// Give Alice 50 coins.
+	if !bc.RequestFaucet(alice) {
+		t.Fatal("faucet request should succeed")
+	}
+
+	// First transaction: Alice -> Bob, 40.
+	first := ledger.SignTransaction(ledger.Transaction{
+		Recipient: "Bob",
+		Amount:    40,
+	}, priv)
+
+	if !bc.AddTransaction(first) {
 		t.Fatal("first 40-coin spend should succeed, Alice has 50")
 	}
 
-	second := bc.AddTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Carol", Amount: 40})
-	if second {
-		t.Error("second 40-coin spend should be rejected: only 10 coins available after the first pending spend")
+	// Second transaction: Alice -> Carol, another 40.
+	second := ledger.SignTransaction(ledger.Transaction{
+		Recipient: "Carol",
+		Amount:    40,
+	}, priv)
+
+	if bc.AddTransaction(second) {
+		t.Error("second 40-coin spend should be rejected: only 10 coins remain")
 	}
 
-	if bc.GetAvailableBalance("Alice") != 10 {
-		t.Errorf("expected available balance 10, got %d", bc.GetAvailableBalance("Alice"))
+	if bc.GetAvailableBalance(alice) != 10 {
+		t.Errorf("expected available balance 10, got %d",
+			bc.GetAvailableBalance(alice))
 	}
 }
 
@@ -73,22 +131,43 @@ func TestGenesisTamperDetected(t *testing.T) {
 
 func TestSignedTransactionTamperDetected(t *testing.T) {
 	bc := NewBlockchain()
-	bc.AddBlock([]ledger.Transaction{{Sender: "SYSTEM", Recipient: "Alice", Amount: 100}})
 
-	pub, priv, _ := generateTestKey(t)
-	_ = pub
-	tx := ledger.SignTransaction(ledger.Transaction{Sender: "Alice", Recipient: "Bob", Amount: 20}, priv)
+	// Generate Alice's key.
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pub := priv.Public().(ed25519.PublicKey)
+	alice := ledger.AddressFromPublicKey(pub)
+
+	// Give Alice 100 coins.
+	bc.AddBlock([]ledger.Transaction{
+		{
+			Sender:    "SYSTEM",
+			Recipient: alice,
+			Amount:    100,
+		},
+	})
+
+	// Create a signed transaction from Alice.
+	tx := ledger.SignTransaction(ledger.Transaction{
+		Recipient: "Bob",
+		Amount:    20,
+	}, priv)
+
 	bc.AddBlock([]ledger.Transaction{tx})
 
 	if valid, _ := bc.IsValidVerbose(); !valid {
 		t.Fatal("chain with a validly signed transaction should be valid")
 	}
 
-	// tamper with the amount after the fact
+	// Tamper with the amount.
 	bc.Blocks[2].Transactions[0].Amount = 999999
 
 	valid, _ := bc.IsValidVerbose()
+
 	if valid {
-		t.Error("tampering with a signed transaction's amount should break its signature and invalidate the chain")
+		t.Error("tampering with a signed transaction should invalidate the chain")
 	}
 }

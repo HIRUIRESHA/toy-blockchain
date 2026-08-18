@@ -105,3 +105,17 @@ func (s *Store) HasKey(user string) bool {
 	_, ok := s.public[user]
 	return ok
 }
+
+func (s *Store) PublicKey(user string) (ed25519.PublicKey, bool) {
+	encoded, ok := s.public[user]
+	if !ok {
+		return nil, false
+	}
+
+	raw, err := hex.DecodeString(encoded)
+	if err != nil || len(raw) != ed25519.PublicKeySize {
+		return nil, false
+	}
+
+	return ed25519.PublicKey(raw), true
+}
