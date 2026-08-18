@@ -61,4 +61,3 @@ func transactionIDsInChain(
 
 	return ids
 }
-

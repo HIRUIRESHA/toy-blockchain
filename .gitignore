@@ -1,3 +1,21 @@
+# IDE files
 .vscode/
 .idea/
+
+# Go build output
 *.exe
+
+# Runtime blockchain state
+blockchain.json
+chain*.json
+localchain.json
+peerchain.json
+node*.json
+
+# Generated key stores
+keys.json
+keys*.json
+
+# Logs and temporary files
+*.log
+*.tmp

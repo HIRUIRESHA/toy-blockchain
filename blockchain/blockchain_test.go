@@ -84,9 +84,9 @@ func TestMineTransactionsPaysReward(t *testing.T) {
 
 	_, mined := bc.MineTransactions("Miner1")
 
-if !mined {
-	t.Fatal("expected pending transaction to be mined")
-}
+	if !mined {
+		t.Fatal("expected pending transaction to be mined")
+	}
 
 	if bc.GetBalance("Miner1") != MiningReward {
 		t.Errorf(
@@ -106,12 +106,12 @@ func TestMiningRewardRequiresPendingTransactions(t *testing.T) {
 	blocksBefore := len(bc.Blocks)
 
 	_, mined1 := bc.MineTransactions("Miner1")
-_, mined2 := bc.MineTransactions("Miner1")
-_, mined3 := bc.MineTransactions("Miner1")
+	_, mined2 := bc.MineTransactions("Miner1")
+	_, mined3 := bc.MineTransactions("Miner1")
 
-if mined1 || mined2 || mined3 {
-	t.Fatal("empty pending pool should not produce a block")
-}
+	if mined1 || mined2 || mined3 {
+		t.Fatal("empty pending pool should not produce a block")
+	}
 
 	if len(bc.Blocks) != blocksBefore {
 		t.Error("mining with an empty pending pool should not add any blocks")

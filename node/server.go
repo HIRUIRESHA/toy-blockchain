@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"toy-blockchain/block"
 
 	"toy-blockchain/blockchain"
@@ -52,15 +53,37 @@ func (n *Node) handleChain(w http.ResponseWriter, r *http.Request) {
 }
 
 func (n *Node) handleHeight(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		http.Error(
+			w,
+			"method not allowed",
+			http.StatusMethodNotAllowed,
+		)
+		return
+	}
 
 	n.mu.RLock()
+
 	height := len(n.Chain.Blocks) - 1
+	head := ""
+
+	if len(n.Chain.Blocks) > 0 {
+		head = n.Chain.Blocks[len(n.Chain.Blocks)-1].Hash
+	}
+
 	n.mu.RUnlock()
 
-	json.NewEncoder(w).Encode(map[string]int{
-		"height": height,
-	})
+	w.Header().Set(
+		"Content-Type",
+		"application/json",
+	)
+
+	json.NewEncoder(w).Encode(
+		map[string]interface{}{
+			"height": height,
+			"head":   head,
+		},
+	)
 }
 
 func (n *Node) handleBalance(w http.ResponseWriter, r *http.Request) {
@@ -236,53 +259,38 @@ func (n *Node) handleTransaction(w http.ResponseWriter, r *http.Request) {
 
 func (n *Node) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(
+			w,
+			"method not allowed",
+			http.StatusMethodNotAllowed,
+		)
 		return
 	}
 
-	peers := n.getPeers()
+	ok, msg := n.syncFromPeers()
 
-	for _, peer := range peers {
-		resp, err := http.Get(peer + "/chain")
-		if err != nil {
-			continue
-		}
+	w.Header().Set(
+		"Content-Type",
+		"application/json",
+	)
 
-		var candidate blockchain.Blockchain
-
-		err = json.NewDecoder(resp.Body).Decode(&candidate)
-		resp.Body.Close()
-
-		if err != nil {
-			continue
-		}
-
-		candidate.PendingTransactions = nil
-
-		n.mu.Lock()
-		ok, msg := n.Chain.ResolveFork(&candidate)
-		n.mu.Unlock()
-
-		if ok {
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]interface{}{
+	if !ok {
+		json.NewEncoder(w).Encode(
+			map[string]interface{}{
+				"changed": false,
 				"message": msg,
-			})
-			return
-		}
+			},
+		)
 
-		// Show the actual reason for rejection.
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{
-			"message": msg,
-		})
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
-		"message": "no longer valid chain found",
-	})
+	json.NewEncoder(w).Encode(
+		map[string]interface{}{
+			"changed": true,
+			"message": msg,
+		},
+	)
 }
 
 func (n *Node) handlePeers(w http.ResponseWriter, r *http.Request) {
@@ -331,35 +339,51 @@ func (n *Node) handleBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !n.rememberBlock(incoming.Hash) {
-		w.Header().Set(
-			"Content-Type",
-			"application/json",
-		)
+	accepted, duplicate, msg := n.acceptBlock(incoming)
 
-		json.NewEncoder(w).Encode(
-			map[string]interface{}{
-				"message": "duplicate block ignored",
-				"hash":    incoming.Hash,
-			},
-		)
+	if duplicate {
+		w.Header().Set("Content-Type", "application/json")
+
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"message": "duplicate block ignored",
+			"hash":    incoming.Hash,
+		})
 
 		return
 	}
 
-	n.mu.Lock()
-
-	accepted, msg :=
-		n.Chain.AppendValidatedBlock(incoming)
-
-	n.mu.Unlock()
-
 	if !accepted {
+		log.Printf(
+			"[%s] could not append block #%d %s: %s",
+			n.Addr,
+			incoming.Index,
+			incoming.Hash,
+			msg,
+		)
+
+		// A block that does not extend our current head may indicate
+		// that we are behind or on a competing fork.
+		if msg == "incoming block does not extend current head" ||
+			strings.HasPrefix(msg, "unexpected block index") {
+
+			go n.syncFromPeers()
+
+			http.Error(
+				w,
+				msg,
+				http.StatusConflict,
+			)
+
+			return
+		}
+
+		// Other failures mean the block itself is invalid.
 		http.Error(
 			w,
 			msg,
 			http.StatusBadRequest,
 		)
+
 		return
 	}
 
